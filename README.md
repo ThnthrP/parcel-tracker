@@ -11,6 +11,18 @@ A small web app to record parcels and track their status:
 | Tests | pytest (51 tests), SQLite in memory + fakeredis |
 | Tooling | Docker Compose, Git |
 
+## Screenshots
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/parcel-list.png" alt="Parcel list with status chips, and the status panel after a change"><br><sub>List with status chips, status panel, success toast</sub></td>
+    <td><img src="docs/screenshots/errors.png" alt="Duplicate tracking number error under the field and as a toast"><br><sub>API errors shown under the field and as a toast</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/screenshots/filter.png" alt="List filtered by SHIPPED"><br><sub>Filter by status (<code>/?status=SHIPPED</code>): every chip keeps its count</sub></td>
+  </tr>
+</table>
+
 ---
 
 ## Run it
@@ -52,7 +64,7 @@ With the containers running:
 docker compose exec backend pytest
 ```
 
-Or without Docker:
+Or without Docker (Python 3.11 or newer):
 
 ```bash
 cd backend
@@ -190,6 +202,7 @@ backend, so the browser talks to one origin and no CORS setup is needed.
 parcel-tracker/
 ├── docker-compose.yml
 ├── .env.example
+├── docs/screenshots/                # images used in this README
 ├── backend/
 │   ├── Dockerfile
 │   ├── requirements.txt / requirements-dev.txt
@@ -223,15 +236,28 @@ parcel-tracker/
 
 ## Local development without Docker (optional)
 
-Start PostgreSQL and Redis yourself (or run `docker compose up db redis`),
-then:
+Run only PostgreSQL and Redis in Docker, with their ports published through a
+local override file (Compose reads `docker-compose.override.yml` automatically;
+keep it out of Git):
+
+```yaml
+# docker-compose.override.yml
+services:
+  db:
+    ports: ["5436:5432"]
+  redis:
+    ports: ["6380:6379"]
+```
 
 ```bash
+docker compose up -d db redis
+
 # backend
 cd backend
 pip install -r requirements-dev.txt
-export DATABASE_URL=postgresql+psycopg://parcel:parcel@localhost:5432/parcel_db
-export REDIS_URL=redis://localhost:6379/0
+export DATABASE_URL=postgresql+psycopg://parcel:parcel@localhost:5436/parcel_db
+export REDIS_URL=redis://localhost:6380/0
+# PowerShell: $env:DATABASE_URL="..." and $env:REDIS_URL="..."
 alembic upgrade head
 uvicorn app.main:app --reload            # http://localhost:8000/docs
 
@@ -241,14 +267,15 @@ npm install
 npm run dev                              # http://localhost:5173, /api is proxied to :8000
 ```
 
-`docker compose up db redis` does not publish their ports by default; add a
-`ports:` entry to those two services if you run the backend outside Docker.
-
 ---
 
 ## Notes and possible next steps
 
 - No authentication, as the assignment does not ask for it
+- IDs can skip a number after a rejected create (for example a duplicate
+  tracking number): PostgreSQL hands out sequence values before the insert and
+  does not take them back on rollback. `tracking_number` is the identifier
+  people use; `id` is only a key
 - A status history table (who changed what, when) would be the next feature;
   it fits in `ParcelService.update_status`
 - The list could be cached too, with a version key bumped on every write, if
